@@ -8,55 +8,92 @@ function getAudioContext() {
   if (!sharedAudioContext) {
     try {
       sharedAudioContext = new (window.AudioContext || window.webkitAudioContext)()
-    } catch (e) {
+    } catch {
       // Audio not supported
     }
   }
   return sharedAudioContext
 }
 
+// Simple sound effects (using shared AudioContext)
+function playSound(type) {
+  try {
+    const ctx = getAudioContext()
+    if (!ctx) return
+
+    // Resume context if suspended (required after user interaction)
+    if (ctx.state === 'suspended') {
+      ctx.resume()
+    }
+
+    const oscillator = ctx.createOscillator()
+    const gain = ctx.createGain()
+
+    oscillator.connect(gain)
+    gain.connect(ctx.destination)
+
+    if (type === 'snap') {
+      oscillator.frequency.value = 800
+      gain.gain.value = 0.1
+      oscillator.start()
+      oscillator.stop(ctx.currentTime + 0.1)
+    }
+  } catch {
+    // Audio not supported
+  }
+}
+
+// Left + right padding of .piece-tray in index.css
+const TRAY_PADDING_X = 4
+
+// All pieces of the puzzle in random order
+function createShuffledPieces(puzzleEdges) {
+  return shuffleArray(puzzleEdges.map((piece, index) => ({
+    id: index,
+    row: piece.row,
+    col: piece.col,
+    edges: piece.edges,
+  })))
+}
+
+// The tray shows the first 4 pieces of a new game
+function firstSlots(pieces) {
+  return [0, 1, 2, 3].map(i => pieces[i]?.id ?? null)
+}
+
 function GameScreen({ settings, onBack, onNextPuzzle }) {
   const { gridSize, showHint, image } = settings
-  const [pieces, setPieces] = useState([])
+
+  // Generate puzzle edges once
+  const puzzleEdges = useMemo(() => {
+    return generatePuzzleEdges(gridSize, gridSize)
+  }, [gridSize])
+
+  const [pieces, setPieces] = useState(() => createShuffledPieces(puzzleEdges))
   const [placedPieces, setPlacedPieces] = useState({})
   const [draggingPiece, setDraggingPiece] = useState(null)
   const [dragPos, setDragPos] = useState({ x: 0, y: 0 })
   const [highlightCell, setHighlightCell] = useState(null)
-  const [isComplete, setIsComplete] = useState(false)
   const [boardSize, setBoardSize] = useState(300)
-  const [imageLoaded, setImageLoaded] = useState(false)
-  const [visibleSlots, setVisibleSlots] = useState([null, null, null, null])
+  const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth)
+  const [visibleSlots, setVisibleSlots] = useState(() => firstSlots(pieces))
   
   const boardRef = useRef(null)
   const dragOffsetRef = useRef({ x: 0, y: 0 })
   const boardRectRef = useRef(null)
   const rafRef = useRef(null)
   const pendingMoveRef = useRef(null)
-  const pathCache = useRef(new Map())
   
   const pieceSize = boardSize / gridSize
-  
-  // Generate puzzle edges once
-  const puzzleEdges = useMemo(() => {
-    return generatePuzzleEdges(gridSize, gridSize)
-  }, [gridSize])
-  
-  // Initialize pieces
-  useEffect(() => {
-    const initialPieces = puzzleEdges.map((piece, index) => ({
-      id: index,
-      row: piece.row,
-      col: piece.col,
-      edges: piece.edges,
-    }))
-    const shuffled = shuffleArray(initialPieces)
+  const isComplete = Object.keys(placedPieces).length === gridSize * gridSize
+
+  // Shuffle all pieces back into the tray (Play Again and Next Puzzle)
+  const resetGame = () => {
+    const shuffled = createShuffledPieces(puzzleEdges)
     setPieces(shuffled)
     setPlacedPieces({})
-    setIsComplete(false)
-    setImageLoaded(false)
-    // Initialize visible slots with first 4 pieces
-    setVisibleSlots(shuffled.slice(0, 4).map(p => p?.id ?? null))
-  }, [puzzleEdges, image])
+    setVisibleSlots(firstSlots(shuffled))
+  }
 
   // Fill empty slots with random pieces from remaining pool
   const fillEmptySlots = useCallback((currentPieces, currentSlots) => {
@@ -98,6 +135,7 @@ function GameScreen({ settings, onBack, onNextPuzzle }) {
       const availableWidth = vw - 40
       const size = Math.min(availableWidth, availableHeight, 450)
       setBoardSize(size)
+      setViewportWidth(vw)
       // Invalidate cached board rect on resize
       invalidateBoardRect()
     }
@@ -114,14 +152,6 @@ function GameScreen({ settings, onBack, onNextPuzzle }) {
     }
   }, [invalidateBoardRect])
 
-  // Check for win condition
-  useEffect(() => {
-    const totalPieces = gridSize * gridSize
-    if (Object.keys(placedPieces).length === totalPieces) {
-      setIsComplete(true)
-    }
-  }, [placedPieces, gridSize])
-  
   // Check if piece is near correct position (forgiving for kids!)
   const checkSnapPosition = useCallback((x, y, piece) => {
     const boardRect = getBoardRect()
@@ -255,46 +285,15 @@ function GameScreen({ settings, onBack, onNextPuzzle }) {
     }
   }, [draggingPiece, handleDragMove, handleDragEnd])
   
-  // Simple sound effects (using shared AudioContext)
-  const playSound = useCallback((type) => {
-    try {
-      const ctx = getAudioContext()
-      if (!ctx) return
-
-      // Resume context if suspended (required after user interaction)
-      if (ctx.state === 'suspended') {
-        ctx.resume()
-      }
-
-      const oscillator = ctx.createOscillator()
-      const gain = ctx.createGain()
-
-      oscillator.connect(gain)
-      gain.connect(ctx.destination)
-
-      if (type === 'snap') {
-        oscillator.frequency.value = 800
-        gain.gain.value = 0.1
-        oscillator.start()
-        oscillator.stop(ctx.currentTime + 0.1)
-      }
-    } catch (e) {
-      // Audio not supported
-    }
-  }, [])
-  
-  // Memoized path generation to avoid recalculating on every render
-  const getMemoizedPath = useCallback((size, edges) => {
-    const key = `${size}-${edges.top}-${edges.right}-${edges.bottom}-${edges.left}`
-    if (!pathCache.current.has(key)) {
-      pathCache.current.set(key, generatePiecePath(size, size, edges))
-    }
-    return pathCache.current.get(key)
-  }, [])
+  // Piece shapes, indexed by piece id. Recomputed only when the board size changes.
+  const piecePaths = useMemo(
+    () => puzzleEdges.map(p => generatePiecePath(pieceSize, pieceSize, p.edges)),
+    [puzzleEdges, pieceSize]
+  )
 
   // Render a puzzle piece
   const renderPiece = useCallback((piece, size, forDrag = false) => {
-    const pathData = getMemoizedPath(size, piece.edges)
+    const pathData = piecePaths[piece.id]
     const clipId = `piece-${piece.id}${forDrag ? '-drag' : ''}`
     
     // Calculate image position within piece
@@ -331,7 +330,7 @@ function GameScreen({ settings, onBack, onNextPuzzle }) {
         />
       </svg>
     )
-  }, [getMemoizedPath, image, gridSize])
+  }, [piecePaths, image, gridSize])
 
   const remainingPieces = pieces.length
   const totalPieces = gridSize * gridSize
@@ -360,7 +359,6 @@ function GameScreen({ settings, onBack, onNextPuzzle }) {
               src={image}
               alt="Hint"
               className="puzzle-hint"
-              onLoad={() => setImageLoaded(true)}
             />
           )}
           
@@ -395,7 +393,7 @@ function GameScreen({ settings, onBack, onNextPuzzle }) {
             
             {/* Placed pieces */}
             {Object.entries(placedPieces).map(([key, piece]) => {
-              const pathData = getMemoizedPath(pieceSize, piece.edges)
+              const pathData = piecePaths[piece.id]
 
               return (
                 <div
@@ -418,7 +416,14 @@ function GameScreen({ settings, onBack, onNextPuzzle }) {
       {(() => {
         // Max piece size includes tabs on both sides: pieceSize + 2 * (pieceSize * 0.28)
         const maxPieceSize = pieceSize * 1.56
-        const slotSize = maxPieceSize + 4 // small padding
+        // Slot fits the widest piece plus a small padding, but all slots
+        // must fit across the screen (3x3 pieces are too wide on phones)
+        const slotSize = Math.min(
+          maxPieceSize + 4,
+          (viewportWidth - TRAY_PADDING_X) / visibleSlots.length
+        )
+        // Shrink pieces to fit inside the slot (minus its 2px border on each side)
+        const trayScale = Math.min(0.85, (slotSize - 4) / maxPieceSize)
 
         return (
           <div className="piece-tray" style={{ height: slotSize + 16 }}>
@@ -435,8 +440,7 @@ function GameScreen({ settings, onBack, onNextPuzzle }) {
                 )
               }
 
-              const pathData = getMemoizedPath(pieceSize, piece.edges)
-              const trayScale = 0.85
+              const pathData = piecePaths[piece.id]
 
               return (
                 <div
@@ -466,7 +470,7 @@ function GameScreen({ settings, onBack, onNextPuzzle }) {
       
       {/* Dragging piece overlay */}
       {draggingPiece && (() => {
-        const dragPathData = getMemoizedPath(pieceSize, draggingPiece.edges)
+        const dragPathData = piecePaths[draggingPiece.id]
         const dragScale = 0.95
         return (
           <div
@@ -498,27 +502,16 @@ function GameScreen({ settings, onBack, onNextPuzzle }) {
                 <button className="win-btn secondary" onClick={onBack}>
                   Home
                 </button>
-                <button
-                  className="win-btn primary"
-                  onClick={() => {
-                    const shuffled = shuffleArray(puzzleEdges.map((p, i) => ({
-                      id: i,
-                      row: p.row,
-                      col: p.col,
-                      edges: p.edges,
-                    })))
-                    setPieces(shuffled)
-                    setPlacedPieces({})
-                    setIsComplete(false)
-                    setVisibleSlots(shuffled.slice(0, 4).map(p => p?.id ?? null))
-                  }}
-                >
+                <button className="win-btn primary" onClick={resetGame}>
                   Play Again
                 </button>
                 {onNextPuzzle && (
                   <button
                     className="win-btn success"
-                    onClick={onNextPuzzle}
+                    onClick={() => {
+                      resetGame()
+                      onNextPuzzle()
+                    }}
                   >
                     Next Puzzle
                   </button>

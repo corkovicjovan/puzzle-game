@@ -70,7 +70,7 @@ function App() {
   return (
     <div className="app">
       <UpdatePrompt />
-      <InstallButton />
+      <InstallButton visible={screen === 'home'} />
 
       {!isOnline && (
         <div className="offline-indicator">
@@ -81,6 +81,7 @@ function App() {
 
       {screen === 'home' && (
         <HomeScreen
+          initialSettings={persistedSettings}
           onStartGame={startGame}
           onOpenCropper={openCropper}
           currentImage={gameSettings.image}

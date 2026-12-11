@@ -1,24 +1,17 @@
-import { useState, useEffect } from 'react'
-import { registerSW } from 'virtual:pwa-register'
+import { useRegisterSW } from 'virtual:pwa-register/react'
 
 function UpdatePrompt() {
-  const [needRefresh, setNeedRefresh] = useState(false)
-  const [updateSW, setUpdateSW] = useState(null)
-
-  useEffect(() => {
-    const sw = registerSW({
-      onNeedRefresh() {
-        setNeedRefresh(true)
-      },
-      onOfflineReady() {
-        console.log('App ready for offline use')
-      }
-    })
-    setUpdateSW(() => sw)
-  }, [])
+  const {
+    needRefresh: [needRefresh, setNeedRefresh],
+    updateServiceWorker,
+  } = useRegisterSW({
+    onOfflineReady() {
+      console.log('App ready for offline use')
+    },
+  })
 
   const handleUpdate = () => {
-    updateSW?.()
+    updateServiceWorker()
   }
 
   const handleDismiss = () => {
