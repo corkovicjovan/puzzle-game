@@ -11,23 +11,24 @@ const COLORS = [
   '#fcd34d', // amber
 ]
 
+// Random confetti pieces, made once when the component mounts
+function createPieces() {
+  return Array.from({ length: 50 }, (_, i) => ({
+    id: i,
+    left: Math.random() * 100,
+    delay: Math.random() * 2,
+    duration: 2 + Math.random() * 2,
+    color: COLORS[Math.floor(Math.random() * COLORS.length)],
+    size: 8 + Math.random() * 8,
+    rotation: Math.random() * 360,
+    round: Math.random() > 0.5,
+  }))
+}
+
 function Confetti() {
-  const [pieces, setPieces] = useState([])
+  const [pieces, setPieces] = useState(createPieces)
   
   useEffect(() => {
-    // Generate confetti pieces
-    const newPieces = Array.from({ length: 50 }, (_, i) => ({
-      id: i,
-      left: Math.random() * 100,
-      delay: Math.random() * 2,
-      duration: 2 + Math.random() * 2,
-      color: COLORS[Math.floor(Math.random() * COLORS.length)],
-      size: 8 + Math.random() * 8,
-      rotation: Math.random() * 360,
-    }))
-    
-    setPieces(newPieces)
-    
     // Play celebration sound
     try {
       const ctx = new (window.AudioContext || window.webkitAudioContext)()
@@ -44,7 +45,7 @@ function Confetti() {
         osc.start(ctx.currentTime + i * 0.1)
         osc.stop(ctx.currentTime + 0.5 + i * 0.1)
       })
-    } catch (e) {
+    } catch {
       // Audio not supported
     }
     
@@ -67,7 +68,7 @@ function Confetti() {
             width: piece.size,
             height: piece.size,
             backgroundColor: piece.color,
-            borderRadius: Math.random() > 0.5 ? '50%' : '2px',
+            borderRadius: piece.round ? '50%' : '2px',
             animationDelay: `${piece.delay}s`,
             animationDuration: `${piece.duration}s`,
             transform: `rotate(${piece.rotation}deg)`,

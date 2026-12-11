@@ -1,8 +1,8 @@
 import { useState, useRef } from 'react'
 
-function HomeScreen({ onStartGame, onOpenCropper, currentImage, sampleImages }) {
-  const [gridSize, setGridSize] = useState(4)
-  const [showHint, setShowHint] = useState(true)
+function HomeScreen({ initialSettings, onStartGame, onOpenCropper, currentImage, sampleImages }) {
+  const [gridSize, setGridSize] = useState(initialSettings.gridSize)
+  const [showHint, setShowHint] = useState(initialSettings.showHint)
   const [selectedImage, setSelectedImage] = useState(() => {
     return currentImage || sampleImages[Math.floor(Math.random() * sampleImages.length)]
   })

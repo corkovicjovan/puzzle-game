@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react'
 
-function InstallButton() {
+// Stays mounted on every screen so it keeps the install prompt event,
+// but shows the button only when `visible` (the home screen).
+function InstallButton({ visible }) {
   const [deferredPrompt, setDeferredPrompt] = useState(null)
   const [isInstallable, setIsInstallable] = useState(false)
 
@@ -45,7 +47,7 @@ function InstallButton() {
     setDeferredPrompt(null)
   }
 
-  if (!isInstallable) return null
+  if (!visible || !isInstallable) return null
 
   return (
     <button className="install-button" onClick={handleInstallClick}>
